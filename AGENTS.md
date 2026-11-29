@@ -107,6 +107,17 @@ evidence are in [`docs/10-known-pitfalls.md`](docs/10-known-pitfalls.md).
 9. **Never set `force_wifi true`.** The vendor `MainControl` takes `eth0` **down** at startup
    when it is set. The panel runs on Ethernet.
 
+10. **Never start media on the panel outside the muting harness.** The saved output is a live
+    Sonos amp, so an `am start` of a video, a media key, scrcpy, or opening a media app plays in
+    the house. Run every such check inside `scripts/panel/rec-apps.sh` (or `test.sh` /
+    `vts-audio.sh`, which mute first). The harness turns the amps on through Home Assistant
+    (`HA_AMP_SWITCH`, a `switch.sonos_power`-style entity) before muting, because an amp that is
+    off is skipped rather than muted. Audio played aloud twice on 2026-11-27 from one-off "quick
+    checks" run outside it.
+11. **Only the owner's own session and Ghost work on this panel.** Other bots do not review,
+    relay, deploy or advise on panel work; decline such a request with a one-line pointer to the
+    owner. Ruled by the owner on 2026-11-28 after other bots' changes went wrong.
+
 ### Never do these in the scripts
 
 - **Never use `adb exec-in` to write data.** It returned the right size with wrong content in 1 of
