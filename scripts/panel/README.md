@@ -60,6 +60,8 @@ App (YouTube, Netflix, Plex, Apple TV, ThermaSol, ...)  -- ordinary Android medi
 | Remove retired apps, reclaim space | `remove-apps.sh` | yes |
 | Install a published release onto the inactive slot (backup, verify, trial boot, keep) | `install.sh <release-tag\|dir>` | **yes** (inactive slot only) |
 | Full backup to the build host (do this first) | `backup.sh` | read-only |
+| Any check that can make sound (app walkthroughs, playback) | `rec-apps.sh <out.mkv> [seconds]` | yes (amps on, all muted, media on the panel; restored on exit) |
+| Type a 1Password field into the focused panel field (app sign-in) | `op-type.py <vault> <item> <password\|username\|totp>` | yes (input only; prints only the length) |
 | Put one slot back from a backup | `restore.sh latest <slot> [--parts "..."]` | **yes** (inactive slot only) |
 | Recover a panel that won't boot | `recover.sh <slot>` | **yes** (U-Boot over TFTP + power cycle) |
 | Rebuild a slot with Android down | `restore.sh latest <slot> --uboot` | **yes** (U-Boot over TFTP + power cycle) |

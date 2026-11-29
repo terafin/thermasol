@@ -44,6 +44,20 @@ input keyevent 4      # BACK
 input keyevent KEYCODE_WAKEUP
 ```
 
+**Launch apps by their launcher activity, not with `monkey`.** On this panel `monkey -p <pkg> -c
+android.intent.category.LAUNCHER 1` exits normally and starts nothing (no `START u0` in logcat, the
+home screen stays in front), which reads as "the app opened" in a script. Resolve the activity and
+start it:
+
+```sh
+am start -n "$(cmd package resolve-activity --brief -a android.intent.action.MAIN \
+  -c android.intent.category.LAUNCHER <pkg> | tail -1)"
+dumpsys activity activities | grep -m1 topResumedActivity   # confirm what is actually in front
+```
+
+**Anything that can make sound runs inside `scripts/panel/rec-apps.sh`.** The panel's saved output
+is a live Sonos amp; an app started outside the harness plays in the house.
+
 `input` is reliable here — see the correction in [03-hardware.md](03-hardware.md).
 `uiautomator dump` must run **directly as `su 0`**. Wrapping it in `su 0 sh -c` breaks on
 redirect quoting and yields empty dumps.
@@ -146,6 +160,61 @@ adb shell 'for p in $(pgrep -f com.android.chrome); do
 **Trichrome WebView 128**, and **155.0.8059.44** installs as a normal **data update** — signer-
 verified, survives reboot, and runs the modern HA frontend (`legacyResources: 0,
 modernResources: 109`). Replacing the WebView provider does not need a system flash.
+
+**Never "uninstall updates" for Chrome or WebView on this panel.** Both ship as stubs
+(`/product/app/Chrome-Stub`, `WebViewGoogle-Stub`) whose code the package manager decompresses to
+`/data/app` with **no installer recorded**. After `pm uninstall-system-updates com.android.chrome`
+(done on 2026-11-28 to free space) Chrome fell back to that 128 copy, and Google Play stopped
+offering an update: its page shows only Open / Uninstall, and once Play's own updates are removed
+it says outright that the app "didn't come from Google Play". These did **not** bring the Update
+button back:
+
+- `pm set-installer com.android.chrome com.android.vending`: SecurityException, the caller lacks the
+  installer's certificate.
+- `pm clear com.android.vending`.
+- `pm uninstall --user 0 com.android.chrome`: Play then offers Install, but installing just
+  re-enables the system 128 copy.
+- `pm uninstall-system-updates com.android.vending` (Play re-updates itself within minutes).
+- Play's Uninstall button and Chrome's own "Update Chrome" menu item (both lead back to the same page).
+
+WebView was hit the same way but its Play page still offered **Update**, and that restored it
+(139.0.7258.158). Chrome stays at 128 on the panel. Nothing on the panel needs a newer Chrome: the
+Home Assistant app renders in WebView. Chrome 128 alone fails some TLS setups
+(`ERR_ECH_FALLBACK_CERTIFICATE_INVALID`).
+
+### Home Assistant app: use the address HA actually serves
+
+The companion app treats any page outside its saved server address as an external link and hands
+it to the browser. If the saved address **redirects** (say `https://old.example.net` → 301 →
+`https://ha.example.com/`), the frontend opens in a Chrome tab instead of the app. That tab does not
+carry the app's login, so it shows "Unable to connect to Home Assistant" while the app's token is
+fine. Fix: set the server address to the final, post-redirect URL in the app's server settings. With
+the app stopped, the same field is `servers.external_url` in
+`/data/data/io.homeassistant.companion.android/databases/HomeAssistantDB`; changing only that column
+keeps the login. Verify with `curl -sI <address>` (expect 200, not 301/302).
+
+### App sign-ins
+
+Sign-ins live in `/data` and survive reboots, flashes and slot swaps (`flash.sh`, `install.sh` and
+`restore.sh` never write userdata); only a factory reset or an uninstall loses them. Apps that
+need one, and what to check (open each with the launcher-activity recipe above, inside the harness):
+
+| App | Package | Signed in looks like |
+|---|---|---|
+| Music Assistant | `io.music_assistant.client` | Finds the MA server by itself; still needs an MA username/password (or a token) under Settings → Authentication, otherwise it stops at that screen |
+| Spotify | `com.spotify.music` | Home feed with your playlists |
+| YouTube Music | `com.google.android.apps.youtube.music` | Home feed, account avatar |
+| YouTube | `com.google.android.youtube` | Home feed, account avatar |
+| Audible | `com.audible.application` | Library |
+| Sonos | `com.sonos.acr2` | Joined to the household, rooms listed |
+| Netflix | `com.netflix.mediaclient` | Profile picker |
+| Plex | `com.plexapp.android` | Home with your server's libraries |
+| Apple TV | `com.apple.atve.androidtv.appletv` | Watch Now with your account |
+| Home Assistant | `io.homeassistant.companion.android` | Dashboard in the app (see above) |
+| NPR | `org.npr.android.news` | No sign-in needed |
+
+`scripts/panel/op-type.py` types a password, username or one-time code from 1Password into the
+focused field without printing it; credentials are never written in this repo.
 
 ## 4. Audio forensics for the hiss work
 
